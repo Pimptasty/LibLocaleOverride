@@ -19,9 +19,7 @@
         "libs"
     ],
     "Lua.diagnostics.globals": [
-        "LibStub",
-        "GetLocale",
-        "CreateFont"
+        "LibStub"
     ],
     "Lua.diagnostics.disable": [
         "assign-type-mismatch"

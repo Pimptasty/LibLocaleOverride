@@ -16,7 +16,7 @@ with Arabic contextual shaping); and optional AceGUI integration -- a two-column
 picker and an automatic tab-font handler. Consumers that hard-depend on it: **FastGuildInvite**
 (the first) and **Dibs**, on every client each one ships for, WoW: Forever included.
 
-LibStub `MINOR` **17**. The three satellite files carry their own version stamps and
+LibStub `MINOR` **18**. The three satellite files carry their own version stamps and
 upgrade independently of the core: `_aceguiMinor` 4, `_rtlMinor` 3, `_namesMinor` 1.
 
 **v0.3.5 is a fix for WoW Forever and Retail.** Those clients hand addons _secret_ strings

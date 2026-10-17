@@ -52,7 +52,7 @@ LibStub. License: MIT (see LICENSE).
 -- Bump MINOR on every code change so the newest copy wins LibStub's load race over any
 -- older embedded copy (fonts, RTL, AceGUI picker, tab handler, SplitToBytes were all
 -- added after the initial MINOR=1).
-local MAJOR, MINOR = "LibLocaleOverride-1.0", 17
+local MAJOR, MINOR = "LibLocaleOverride-1.0", 18
 assert(LibStub, MAJOR .. " requires LibStub")
 
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
@@ -491,7 +491,12 @@ function lib:ApplyFontToButton(addon, button)
 end
 
 -- Registered consumer dropdowns -> addon, and a one-time global hook guard.
-local ddFontAddon, ddFontHooked = {}, false
+-- WEAK-KEYED: nothing ever unregisters a dropdown, and the hook below is reachable from
+-- _G.ToggleDropDownMenu for the whole session -- so a strong key kept every registered dropdown,
+-- and through its parent chain the window it sat in, alive forever (found by FastGuildInvite's
+-- heap walk: six rebuilt tabs never collected). The only read is ddFontAddon[OPEN_MENU], and an
+-- open menu is a shown frame something else already holds, so a weak key loses nothing.
+local ddFontAddon, ddFontHooked = setmetatable({}, { __mode = "k" }), false
 
 --- Font the OPEN list of a Blizzard UIDropDownMenu (UIDropDownMenuTemplate) per the
 --- addon's script, so non-Latin menu items don't render as boxes. The dropdown's list

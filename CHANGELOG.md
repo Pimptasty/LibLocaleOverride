@@ -1,5 +1,23 @@
 # Lib: LocaleOverride
 
+## [v0.3.6] (2026-10-17) -- a registered dropdown no longer lives forever (MINOR 18)
+
+### `AttachDropDownFont` kept every dropdown it was given alive for the session
+
+- **The report** (FastGuildInvite, inbox `0e40213c`): FGI's heap walk found six rebuilt tabs still
+  reachable via `_G.ToggleDropDownMenu` -> the `hooksecurefunc` slot -> `fontOpenLists` -> its
+  upvalue `ddFontAddon` -> `[key <dropdown>]` -> `_parent` -> `_parent`. I made `ddFontAddon` a
+  strong-keyed table that nothing ever removes from, and the hook that closes over it is reachable
+  from a global for the whole session, so every dropdown passed in -- and the window around it --
+  could never be collected. A consumer that rebuilds a dialog with a dropdown each time it opens
+  leaked one dialog per open.
+- **The fix:** `ddFontAddon` is now weak-keyed (`__mode = "k"`). Its only read is
+  `ddFontAddon[UIDROPDOWNMENU_OPEN_MENU]`, and an open menu is a shown frame its owner still holds,
+  so the weak key loses nothing a lookup could find.
+- **Spec:** "does not keep a registered dropdown alive once the consumer drops it" in
+  `Tests/font_apply_spec.lua`, using a weak-valued probe and a full collect. **Driven red first**
+  against the strong-keyed table: 242 passed, 1 failed (this spec only).
+
 ## [v0.3.5] (2026-09-29) -- secret strings are left untouched on WoW Forever and retail (MINOR 17)
 
 ### `FontForText` compared a secret string and raised on every tooltip a consumer's walk reached

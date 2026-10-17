@@ -705,4 +705,20 @@ describe("lib:AttachDropDownFont", function()
 
 		_G.DropDownList1, _G.DropDownList1Button1, _G.DropDownList1Button2 = nil, nil, nil
 	end)
+
+	-- Nothing unregisters a dropdown, and the registry is reachable from the global hook for the
+	-- session -- so it must not be what keeps a consumer's discarded dropdown (and the window it sits
+	-- in) alive. A plain table stands in for the dropdown so no harness frame registry holds it.
+	it("does not keep a registered dropdown alive once the consumer drops it", function()
+		H.reset()
+		local probe = setmetatable({}, { __mode = "v" })
+		do
+			local dropdown = {}
+			probe.dd = dropdown
+			lib:AttachDropDownFont(H.addon(), dropdown)
+		end
+		collectgarbage("collect")
+		collectgarbage("collect")
+		assert.is_nil(probe.dd)
+	end)
 end)
