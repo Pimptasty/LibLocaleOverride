@@ -615,6 +615,20 @@ describe("secret text (WoW Forever / retail)", function()
 		assert.equal(40, b:GetWidth())
 	end)
 
+	-- A button with a PLAIN label but anchored to protected layout: GetPoint is
+	-- SecretWhenAnchoringSecret, so the anchor test read a secret point and :find raised inside
+	-- FastGuildInvite's tooltip-hook frame walk (Discord report, 2026-11-28). It still gets its font;
+	-- it is never resized, because we cannot see the layout that owns its width.
+	it("fonts a button with a secret ANCHOR but never resizes it", function()
+		local b = H.button(T.thai, { width = 100 })
+		b:SetPoint("LEFT", UIParent, "LEFT", 0, 0)
+		b.GetPoint = function() return wow.secretValue("LEFT") end
+		frames.setStringWidth(T.thai, 200)
+		lib:ApplyFontToButton(addon, b)
+		assert.equal(lib.scripts.Thai.font, (b:GetNormalFontObject():GetFont()))
+		assert.equal(100, b:GetWidth())
+	end)
+
 	it("the text entry points hand a secret back without reading it", function()
 		local s = wow.secretValue("payload")
 		assert.is_nil(lib:FontForText(addon, s))

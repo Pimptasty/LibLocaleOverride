@@ -10,7 +10,7 @@ local lib, T = H.lib, H.text
 local ace = require("env.ace")
 
 ace.load("AceGUI-3.0")
-local GUI = LibStub("AceGUI-3.0")
+local GUI = assert(LibStub("AceGUI-3.0"), "AceGUI-3.0 did not register")
 
 describe("lib:HookCleanRelease", function()
 	before_each(function() H.reset() end)
@@ -556,19 +556,12 @@ describe("lib:AttachTabGroupFont", function()
 	it("falls back to the stock objects when the bundled font fails to load", function()
 		lib:RegisterFont(addon, "thTH", "Interface\\AddOns\\Nope\\missing-tab.ttf")
 		lib:SetOverride(addon, "thTH")
-		local realCreateFont = _G.CreateFont
-		_G.CreateFont = function(name)
-			local o = realCreateFont(name)
-			o.GetFont = function() return nil end
-			return o
-		end
 		local tg = tabGroup()
-		local ok, err = pcall(function()
+		local ok, err = H.withFailingFonts(function()
 			lib:AttachTabGroupFont(addon, tg)
 			local tab = select(2, next(tg.tabs))
 			assert.equal(_G.GameFontNormalSmall, tab:GetNormalFontObject())
 		end)
-		_G.CreateFont = realCreateFont
 		GUI:Release(tg)
 		if not ok then error(err) end
 	end)

@@ -241,20 +241,12 @@ describe("lib:FontObject -- the cached Font OBJECT layer", function()
 	-- that boolean is unreliable across client versions, and gating on it fails CLOSED -- every
 	-- bundled font would fall back and ALL non-Latin text would box.
 	it("returns nil when the font file fails to load, and caches the failure", function()
-		local built, realCreateFont = 0, _G.CreateFont
-		_G.CreateFont = function(name)
-			built = built + 1
-			local o = realCreateFont(name)
-			o.GetFont = function() return nil end   -- the client's answer for a missing .ttf
-			return o
-		end
-		local ok, err = pcall(function()
+		local ok, err, built = H.withFailingFonts(function()
 			assert.is_nil(lib:FontObject("Interface\\AddOns\\Nope\\missing.ttf", 12, ""))
 			assert.is_nil(lib:FontObject("Interface\\AddOns\\Nope\\missing.ttf", 12, ""))
-			assert.equal(1, built)   -- the failure is cached; no second dead object is built
 		end)
-		_G.CreateFont = realCreateFont
 		if not ok then error(err) end
+		assert.equal(1, built)   -- the failure is cached; no second dead object is built
 	end)
 end)
 
@@ -350,19 +342,12 @@ describe("lib:ApplyFontToString", function()
 	end)
 
 	it("falls back to the base when the bundled font fails to load", function()
-		local realCreateFont = _G.CreateFont
-		_G.CreateFont = function(name)
-			local o = realCreateFont(name)
-			o.GetFont = function() return nil end
-			return o
-		end
 		local fs = H.fontString(H.text.thai)
-		local ok, err = pcall(function()
+		local ok, err = H.withFailingFonts(function()
 			-- A size nothing else in this file uses, so the shared object cache cannot answer first.
 			lib:ApplyFontToString(fs, addon, { base = _G.GameFontNormalSmall, size = 37 })
 			assert.equal(_G.GameFontNormalSmall, fs:GetFontObject())
 		end)
-		_G.CreateFont = realCreateFont
 		if not ok then error(err) end
 	end)
 end)

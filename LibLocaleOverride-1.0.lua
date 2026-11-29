@@ -52,7 +52,7 @@ LibStub. License: MIT (see LICENSE).
 -- Bump MINOR on every code change so the newest copy wins LibStub's load race over any
 -- older embedded copy (fonts, RTL, AceGUI picker, tab handler, SplitToBytes were all
 -- added after the initial MINOR=1).
-local MAJOR, MINOR = "LibLocaleOverride-1.0", 18
+local MAJOR, MINOR = "LibLocaleOverride-1.0", 19
 assert(LibStub, MAJOR .. " requires LibStub")
 
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
@@ -334,6 +334,11 @@ end
 --
 -- CENTER deliberately does not count: it constrains the midpoint, not an edge, so a CENTER-anchored
 -- button still needs a width of its own.
+--
+-- A SECRET point counts as anchored. GetPoint is SecretWhenAnchoringSecret (SimpleScriptRegion-
+-- ResizingAPIDocumentation.lua, forever tree): a button anchored to protected layout returns a secret
+-- string, type() still says "string", and :find on it errors in tainted code. We cannot see its
+-- layout, so we must not resize it -- answering true skips the whole auto-fit, GetWidth included.
 local function widthIsAnchored(button)
 	if type(button.GetNumPoints) ~= "function" or type(button.GetPoint) ~= "function" then
 		return false                       -- cannot tell; behave as before
@@ -341,6 +346,7 @@ local function widthIsAnchored(button)
 	local left, right = false, false
 	for i = 1, (button:GetNumPoints() or 0) do
 		local point = button:GetPoint(i)
+		if isSecret(point) then return true end
 		if type(point) == "string" then
 			if point:find("LEFT",  1, true) then left  = true end
 			if point:find("RIGHT", 1, true) then right = true end

@@ -61,15 +61,19 @@ if (-not $DryRun) {
 # All WoW client versions the library targets. The script copies into every
 # version directory that exists on disk, except the one the source tree already
 # lives in (avoids copying onto itself).
-# WoW Forever installs as "_classic_beta_" (product wow_classic_beta, 1.60.x ->
-# Interface 16001), not under a "forever" folder name.
-$WowVersions = @("_classic_era_", "_classic_", "_anniversary_", "_retail_", "_classic_beta_")
+# "_forever_" is WoW Forever's own install folder (seen 2026-11-04 with its own
+# Wow.exe); "_classic_beta_" is the earlier Forever build (product
+# wow_classic_beta, Interface 16001), kept while it is still installed.
+$WowVersions = @("_classic_era_", "_classic_", "_anniversary_", "_retail_", "_classic_beta_", "_forever_")
 
-# Build list of addon install directories that actually exist on disk
+# Build list of addon install directories. Keyed on the VERSION folder existing,
+# not Interface\AddOns: a freshly installed client has no AddOns folder until an
+# addon is put there, so testing AddOns skipped a new install silently. The
+# AddOns folder is created along with the addon folder below.
 $Destinations = foreach ($ver in $WowVersions) {
-    $addonsDir = Join-Path $WowBase "$ver\Interface\AddOns"
-    $dest = Join-Path $addonsDir $AddonName
-    if ((Test-Path $addonsDir) -and ($Source -notlike "$dest*")) {
+    $verDir = Join-Path $WowBase $ver
+    $dest = Join-Path $verDir "Interface\AddOns\$AddonName"
+    if ((Test-Path $verDir) -and ($Source -notlike "$dest*")) {
         if (-not (Test-Path $dest) -and -not $DryRun) {
             New-Item -ItemType Directory -Path $dest -Force | Out-Null
         }

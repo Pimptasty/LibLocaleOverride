@@ -19,6 +19,7 @@ scripts WoW can't render.
 - **Release tags** -- annotated, exact format `LibLocaleOverride-vX.Y.Z`; push the tag to trigger the BigWigs packager.
 - **Comments** explain the non-obvious "why"; update stale comments in blocks you edit. **Fix lint/compile errors automatically.**
 - **Minimal, direct tool use** -- edit with the file tools; reserve the shell for git / build / syntax-check.
+- **`.pkgmeta` carries NO comments** (they can break the packager). Its reasons live here: one hand-written multi-flavor TOC, so `enable-toc-creation: no`; no `required-dependencies` because this IS a base library; ignore entries are bare folder names (`docs`, `Tests` -- the harness submodule goes with `Tests`), never dot-entries (the packager prunes those itself); and **`*.txt` is deliberately NOT ignored** -- each bundled font ships its `OFL.txt`, which the SIL Open Font License requires alongside the font.
 
 ## The inbox is the channel -- there are no boards
 

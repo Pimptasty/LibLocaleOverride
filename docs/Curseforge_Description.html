@@ -54,14 +54,24 @@ myText:SetText(LLO:Shape(line))              -- Shape AFTER format(), never on t
 
 <p><strong>Supported clients</strong>, from one TOC: Classic Era, Anniversary / Burning Crusade, Wrath, Cataclysm, Mists of Pandaria Classic, Retail (Midnight), and World of Warcraft: Forever. On Forever and Retail, text the game keeps hidden from addons (such as some tooltip lines) is left exactly as the game drew it. The compatibility list is checked by the library's own test suite against every installed addon that depends on it, so a dependant is never held back by this library showing as out of date.</p>
 
-<p><strong>Version stamps:</strong> LibStub <code>MINOR</code> 18; the AceGUI, RTL and language-name satellites carry their own stamps (<code>_aceguiMinor</code> 4, <code>_rtlMinor</code> 3, <code>_namesMinor</code> 1) and upgrade independently, so the newest copy of each file wins regardless of load order.</p>
+<p><strong>Version stamps:</strong> LibStub <code>MINOR</code> 19; the AceGUI, RTL and language-name satellites carry their own stamps (<code>_aceguiMinor</code> 4, <code>_rtlMinor</code> 3, <code>_namesMinor</code> 1) and upgrade independently, so the newest copy of each file wins regardless of load order.</p>
 
 <h2>Recent Updates</h2>
 
-<p><strong>v0.3.6 (2026-10-17)</strong> — a memory fix for addons that rebuild windows containing dropdown menus</p>
+<p><strong>v0.3.7 (2026-11-28)</strong> — one more hidden-text error fixed on World of Warcraft: Forever and Retail</p>
+<p><strong>Changed</strong></p>
+<ul>
+<li>Marked compatible with Retail 12.1.5.</li>
+</ul>
 <p><strong>Fixed</strong></p>
 <ul>
-<li>Every dropdown menu an addon asked this library to font was kept in memory for the rest of the session — together with the window it sat in — even after the addon had closed and thrown that window away. An addon that rebuilds a window with a dropdown each time you open it used a little more memory every time. Discarded dropdowns are now freed normally. Nothing about how the menus look changes.</li>
+<li>On World of Warcraft: Forever and Retail, re-fonting a window that contained a button tied to the game's own protected layout raised a Lua error. That button is now still given the right font, and its size is left exactly as the game set it. Classic Era, Anniversary and Mists of Pandaria Classic are unaffected.</li>
+</ul>
+
+<p><strong>v0.3.6 (2026-10-17)</strong> — tidier bookkeeping for dropdown menus</p>
+<p><strong>Changed</strong></p>
+<ul>
+<li>The library no longer keeps its own permanent record of every dropdown menu it has fonted. This mainly matters to addon authors' test suites; players will not see a difference. Nothing about how the menus look changes.</li>
 </ul>
 
 <p><strong>v0.3.5 (2026-09-29)</strong> — no more errors from game tooltips on World of Warcraft: Forever and Retail</p>
@@ -90,14 +100,7 @@ myText:SetText(LLO:Shape(line))              -- Shape AFTER format(), never on t
 <li>Housekeeping: the compatibility numbers for Wrath and Cataclysm Classic were refreshed. Those clients no longer exist, so this affects nobody — it is tidied only so the list stays in step with the rest of the addon family.</li>
 </ul>
 
-<p><strong>v0.3.2 (2026-07-28)</strong> — updated for the latest game clients</p>
-<p><strong>Changed</strong></p>
-<ul>
-<li>Updated for Classic Era 1.15.9, Burning Crusade / Anniversary 2.5.6, and Mists of Pandaria Classic 5.5.4 — the library no longer shows as out-of-date on any of them. Retail and the older Classic versions are unaffected.</li>
-<li>No other changes: nothing about how the language override, fonts or layout behave is different from v0.3.1.</li>
-</ul>
-
-<p>Older release notes (v0.3.1 and earlier) are in the addon's full changelog.</p>
+<p>Older release notes (v0.3.2 and earlier) are in the addon's full changelog.</p>
 
 <h2>Community</h2>
 

@@ -92,6 +92,22 @@ function H.button(text, opts)
 	return b, fs
 end
 
+--- Run `fn` with every font file failing to load -- `GetFont` answering nil, which is the client's
+--- answer for a missing .ttf -- then put `CreateFont` back. Returns pcall's `ok, err` plus how many
+--- font objects were built, so the caller restores its own state before re-raising.
+function H.withFailingFonts(fn)
+	local built, realCreateFont = 0, _G.CreateFont
+	_G.CreateFont = function(name)
+		built = built + 1
+		local o = realCreateFont(name)
+		o.GetFont = function() return nil end
+		return o
+	end
+	local ok, err = pcall(fn)
+	_G.CreateFont = realCreateFont
+	return ok, err, built
+end
+
 -- Real UTF-8 sample text, written as byte escapes so the file's own encoding can never change what
 -- the specs assert. Lua 5.1 has no \u, and a spec that depends on an editor preserving raw bytes is
 -- a spec that breaks on the first tool that rewrites the file.

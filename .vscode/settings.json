@@ -19,7 +19,8 @@
         "libs"
     ],
     "Lua.diagnostics.globals": [
-        "LibStub"
+        "LibStub",
+        "APIDocumentation"
     ],
     "Lua.diagnostics.disable": [
         "assign-type-mismatch"

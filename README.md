@@ -6,7 +6,7 @@ addons, plus a **bundled-font manager** for scripts the WoW client can't render
 
 ## Status
 
-**v0.3.5** -- runtime per-addon language override; a script-aware bundled-font
+**v0.3.7** -- runtime per-addon language override; a script-aware bundled-font
 manager covering most of the world's scripts (with Latin merged in, so embedded
 brand/command text never boxes); **locale-native numerals**; full **button** and
 **native-dropdown** fonting that sizes to the width a non-Latin label is actually painted
@@ -16,8 +16,17 @@ with Arabic contextual shaping); and optional AceGUI integration -- a two-column
 picker and an automatic tab-font handler. Consumers that hard-depend on it: **FastGuildInvite**
 (the first) and **Dibs**, on every client each one ships for, WoW: Forever included.
 
-LibStub `MINOR` **18**. The three satellite files carry their own version stamps and
+LibStub `MINOR` **19**. The three satellite files carry their own version stamps and
 upgrade independently of the core: `_aceguiMinor` 4, `_rtlMinor` 3, `_namesMinor` 1.
+
+**v0.3.7** finishes the secret-value guard from v0.3.5: a button anchored to protected
+Blizzard layout returns a _secret_ anchor point, and the auto-fit's anchor test raised on it.
+Such a button is now still fonted but never resized. No API change.
+
+**v0.3.6** stops the library holding its own permanent reference to every dropdown passed to
+`AttachDropDownFont` (the table is weak-keyed). Frames are never collected in the client, so
+players see no difference; it matters to offline test suites and to Lua tables a consumer hangs
+off a dropdown. No API change.
 
 **v0.3.5 is a fix for WoW Forever and Retail.** Those clients hand addons _secret_ strings
 for some Blizzard text (tooltip lines, for example), and tainted code errors on comparing
@@ -106,7 +115,8 @@ details -- they are safe to build on, and changing one is a breaking change.
 a widget's **size, position, anchors, parent or layout** -- with exactly one exception.
 
 **The exception:** a button with **all** of a non-empty label, `SetWidth`/`GetWidth`, and a
-width **not** derived from two opposing horizontal anchors may have its **width** set, and
+width **not** derived from two opposing horizontal anchors (nor from anchors the game keeps
+_secret_, on WoW Forever and Retail) may have its **width** set, and
 nothing else. Never its height, points or parent. The width is only ever raised above the
 button's own captured design width or restored back down to it, so a button can never end
 up narrower than it was built.

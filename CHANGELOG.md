@@ -1,5 +1,42 @@
 # Lib: LocaleOverride
 
+## [v0.3.7] (2026-11-28) -- a button anchored to protected layout no longer errors (MINOR 19)
+
+### `widthIsAnchored` called `:find` on a secret anchor point
+
+- **The report** (Discord, #lib-localeoverride, 4x on a secret-values client):
+  `LibLocaleOverride-1.0.lua:345: attempt to index local 'point' (a secret string value, while
+  execution tainted by 'LibLocaleOverride')`, via FastGuildInvite's `ApplyFontToFrame` ->
+  `ApplyFontToButton` -> `widthIsAnchored`. v0.3.5 guarded every place I read TEXT and missed that
+  the anchor test reads LAYOUT: `GetPoint` is `SecretWhenAnchoringSecret`
+  (`SimpleScriptRegionResizingAPIDocumentation.lua`, forever tree), and `type()` of a secret still
+  says `"string"`, so the type check let it through to `:find`.
+- **The fix:** `widthIsAnchored` asks `isSecret(point)` first and answers `true` -- the button's
+  width is treated as owned by layout we cannot see, so the auto-fit (including its `GetWidth`) is
+  skipped. The font swap still happens; the label text was readable.
+- **Spec:** "fonts a button with a secret ANCHOR but never resizes it" in
+  `Tests/font_apply_spec.lua`. Not driven red first against the unguarded code.
+- **Also:** `## Interface` gains `120105` (retail 12.1.5), which `Tests/toc_spec.lua` caught from
+  the install's `.build.info`.
+
+### Development side (nothing here reaches players)
+
+- **Version stamps are asserted, not transcribed.** New `Tests/version_stamp_spec.lua` checks that
+  `README.md` and `docs/Curseforge_Description.html` print the `MINOR`, `_aceguiMinor`, `_rtlMinor`
+  and `_namesMinor` the loaded library actually carries (self-audit, inbox `1508f825`, finding 2).
+- **One failing-font helper.** The three specs that faked a missing `.ttf` by swapping
+  `CreateFont` each carried their own copy; they now share `H.withFailingFonts` in
+  `Tests/llo_helpers.lua`, which restores `CreateFont` before the caller re-raises. The
+  `acegui_spec.lua` load of AceGUI-3.0 is asserted, so a missing library fails loudly.
+- **`.pkgmeta` carries no comments**, and its dot-entries (no-ops: the packager prunes dotfiles
+  itself) are gone. The reasons that lived in the comments are now in `CLAUDE.md`.
+- **Dev sync reaches WoW Forever's own install folder** (`_forever_`) as well as `_classic_beta_`,
+  and keys on the version folder existing rather than `Interface\AddOns`, so a freshly installed
+  client with no AddOns folder is no longer skipped silently.
+- **v0.3.6's notes corrected:** they said discarded dropdowns leaked memory in the client. Frames
+  are never collected in the client, so players saw no difference; the entry above and the
+  CurseForge notes now say so.
+
 ## [v0.3.6] (2026-10-17) -- a registered dropdown no longer lives forever (MINOR 18)
 
 ### `AttachDropDownFont` kept every dropdown it was given alive for the session
@@ -8,9 +45,12 @@
   reachable via `_G.ToggleDropDownMenu` -> the `hooksecurefunc` slot -> `fontOpenLists` -> its
   upvalue `ddFontAddon` -> `[key <dropdown>]` -> `_parent` -> `_parent`. I made `ddFontAddon` a
   strong-keyed table that nothing ever removes from, and the hook that closes over it is reachable
-  from a global for the whole session, so every dropdown passed in -- and the window around it --
-  could never be collected. A consumer that rebuilds a dialog with a dropdown each time it opens
-  leaked one dialog per open.
+  from a global for the whole session, so the library held a reference to every dropdown passed in.
+  **In the client this frees nothing:** frames are never garbage-collected (warcraft.wiki.gg,
+  `API_CreateFrame`), so the window was alive before and after. The cost was in offline test suites,
+  where frames are Lua tables (the `_parent` chain is the harness's), and in any Lua table a consumer
+  hangs off the dropdown itself -- whether any consumer does is not verified (Peer Review, inbox
+  `1508f825`).
 - **The fix:** `ddFontAddon` is now weak-keyed (`__mode = "k"`). Its only read is
   `ddFontAddon[UIDROPDOWNMENU_OPEN_MENU]`, and an open menu is a shown frame its owner still holds,
   so the weak key loses nothing a lookup could find.
