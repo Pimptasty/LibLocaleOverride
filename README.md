@@ -6,7 +6,7 @@ addons, plus a **bundled-font manager** for scripts the WoW client can't render
 
 ## Status
 
-**v0.3.7** -- runtime per-addon language override; a script-aware bundled-font
+**v0.3.8** -- runtime per-addon language override; a script-aware bundled-font
 manager covering most of the world's scripts (with Latin merged in, so embedded
 brand/command text never boxes); **locale-native numerals**; full **button** and
 **native-dropdown** fonting that sizes to the width a non-Latin label is actually painted
@@ -17,7 +17,13 @@ picker and an automatic tab-font handler. Consumers that hard-depend on it: **Fa
 (the first) and **Dibs**, on every client each one ships for, WoW: Forever included.
 
 LibStub `MINOR` **19**. The three satellite files carry their own version stamps and
-upgrade independently of the core: `_aceguiMinor` 4, `_rtlMinor` 3, `_namesMinor` 1.
+upgrade independently of the core: `_aceguiMinor` 4, `_rtlMinor` 4, `_namesMinor` 1.
+
+**v0.3.8** fixes coloured and multi-line right-to-left text: `lib:Shape` now shapes each line
+on its own (`\n` and `|n`) and keeps WoW escapes (`|c..|r` including retail's `|cn<NAME>:`,
+`|H..|h`, `|T..|t`, `|A..|a`, `|K..|k`) whole and wrapped around the text they belong to
+(`_rtlMinor` 4). It also adds translation tooling for consumers -- `docs/TRANSLATING.md` and
+`tools/locale_sync.lua` (see Development). No API change.
 
 **v0.3.7** finishes the secret-value guard from v0.3.5: a button anchored to protected
 Blizzard layout returns a _secret_ anchor point, and the auto-fit's anchor test raised on it.
@@ -139,11 +145,14 @@ edges. (`button.lloFitPad` tunes the padding but does **not** exempt it.)
 - **`Shape` goes AFTER `format()`, never on the raw template.** Reversing `%d` yields `d%`,
   which no longer formats. Shape the filled string.
 - **`Shape` costs nothing on non-RTL text.** Text with no RTL character is returned
-  byte-identical, so wrap every display string rather than branching on locale. **One known
-  limit:** brackets are always treated as RTL-context, so a Latin phrase that _contains_ a
-  bracket pair next to RTL text -- `Foo (Bar) <hebrew>` -- comes back with its pieces
-  re-ordered. A lone parenthetical (`<hebrew> (Beta)`) is fine. This is the UI-label subset
-  of BiDi, not the embedding-level algorithm.
+  byte-identical, so wrap every display string rather than branching on locale. Colour codes,
+  links and textures stay whole and around their own text, and each line is shaped on its own.
+  **Known limits:** brackets are always treated as RTL-context, so a Latin phrase that
+  _contains_ a bracket pair next to RTL text -- `Foo (Bar) <hebrew>` -- comes back with its
+  pieces re-ordered (a lone parenthetical, `<hebrew> (Beta)`, is fine). An escape in the middle
+  of an Arabic word breaks the letter joining there. Text WoW itself wraps is wrapped after
+  shaping, so a wrapped paragraph shows its lines in reverse order -- break long text with
+  `\n` yourself. This is the UI-label subset of BiDi, not the embedding-level algorithm.
 - **`LocalizeDigits` is markup-aware** and will not rewrite digits inside `|cAARRGGBB`,
   retail's `|cn<NAME>:` named colour tokens, `|T..|t`, `|A..|a` or `|H..|h`. Pass it whole
   display strings; do not pre-split around escapes.
@@ -161,10 +170,10 @@ Offline test suite, run locally by hand -- there is no CI, by design:
 ```sh
 lua Tests/wowapi/run.lua
 lua Tests/wowapi/coverage.lua LibLocaleOverride-1.0.lua LibLocaleOverride-LanguageNames.lua \
-    LibLocaleOverride-AceGUI-1.0.lua LibLocaleOverride-RTL-1.0.lua
+    LibLocaleOverride-AceGUI-1.0.lua LibLocaleOverride-RTL-1.0.lua tools/locale_checks.lua
 ```
 
-242 specs, **100% line coverage on all four shipped files**. It needs nothing
+291 specs, **100% line coverage on all four shipped files and `tools/locale_checks.lua`**. It needs nothing
 but a Lua 5.1 interpreter; `Tests/wowapi` is the shared
 [WoWAPITesting](https://github.com/Pimptasty/WoWAPITesting) harness as a submodule, and
 `Tests` is excluded from the packaged zip. The library is loaded from this working tree
@@ -173,6 +182,15 @@ through the harness, never vendored, so the bytes under test are the bytes that 
 The `## Interface` list in the TOC is asserted rather than transcribed: `Tests/toc_spec.lua`
 fails if the list lacks any value shipped by an installed consumer that hard-depends on this
 library, or the interface number of any active product in the WoW install's `.build.info`.
+
+### Translating a consumer
+
+`docs/TRANSLATING.md` is the brief for writing a locale file for any addon that uses this
+library. `tools/locale_sync.lua` tells a translation what is left to do after the English
+changes: missing rows, ready to paste; stale rows, to delete; placeholder mismatches. It is
+built on `tools/locale_checks.lua`, the shared checks a consumer's specs can load with
+`dofile("../LibLocaleOverride/tools/locale_checks.lua")`. `tools` and `docs` are excluded from
+the packaged zip.
 
 Peer-review findings, consumer contracts and harness requests travel through the writ inbox
 (see `CLAUDE.md`). The markdown boards that carried them until 2026-09-20 live in git history.

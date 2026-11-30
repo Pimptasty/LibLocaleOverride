@@ -1,5 +1,73 @@
 # Lib: LocaleOverride
 
+## [v0.3.8] (2026-11-30) -- RTL escapes and line breaks; translation tooling (`_rtlMinor` 4)
+
+### `lib:Shape` reversed WoW escapes and line breaks along with the text
+
+- **The report** (TOGTools, inbox `0cab74f2`): `visualOrder` reverses the whole string, then puts
+  each non-RTL run back in reading order. In `"|cffff0000" .. <hebrew> .. "|r"` the opener and
+  closer are separate runs on either side of the RTL text, so the result was
+  `"|r" .. <shaped> .. "|cffff0000"`: the colour started after the text and ran on into whatever
+  followed. A link's two `|h` halves swapped the same way. `"\n"` is a neutral character too, so
+  `<hebrew1>\n<hebrew2>` was reversed as one sequence and drew line 2 first.
+- **The fix**, adapted from TOGTools' `Locale/Shape.lua`: `lib:Shape` now shapes each line on its own,
+  split at `"\n"` and at WoW's `|n` (an escaped `||` is not a break). Within a line, each escape
+  (`|cAARRGGBB`, retail's named `|cn<NAME>:`, `|r`, `|H..|h`, `|h`, `|T..|t`, `|A..|a`, `|K..|k`,
+  `||`, any other `|x`) becomes
+  one private-use character (U+E000+k), which `visualOrder` treats as a single neutral. The line is
+  shaped and the escapes are put back. Any opener/closer pair whose closer now comes first is then
+  swapped.
+- **One defect beyond the reference, found by a spec:** adjacent escapes form one neutral run, and
+  `visualOrder` restores that run in logical order. The pair swap then inverted the nesting, so
+  `|cff..|H..|h[<hebrew>]|h|r` came back `|H..|h|cff..[..]|r|h`. Each group of adjacent escapes now
+  keeps its logical order after the swap. TOGTools' copy had the same defect; it confirmed and fixed it on the thread.
+- **Stated limits** (docstring): an escape in the middle of an Arabic word breaks the letter joining
+  there. Text WoW itself wraps still shows its lines in reverse order; only explicit breaks are
+  handled. A line that already holds a private-use character in U+E000-EFFF is shaped without
+  masking, as before.
+- **Retail named colours, found at release prep:** TOGTools' reference only knew `|cAARRGGBB`, so
+  `|cnIQ4:<hebrew>|r` would still have come out closer-first on retail and WoW Forever. The opener
+  uses the same well-formed rule `LocalizeDigits` already applies (`|cn` + identifier + `:`); a
+  malformed `|cn` stays a plain escape.
+- **Specs:** 11 new cases in `Tests/rtl_spec.lua` ("lib:Shape -- WoW escapes and line breaks"). The
+  nested case was red against the first version of this fix. The colour and line cases were not
+  driven red against the pre-fix code.
+- **Not done:** TOGTools' `Shape.Frame` (shape every FontString under a frame once) was offered as a
+  candidate `lib:ShapeFrame`. It is a new API, not part of the defect, and TOGTools has since said it
+  keeps its own and does not need one from the library.
+
+### Development side (nothing here reaches players)
+
+- **Asked for by TOGTools** (inbox `a94a3de8`): the locale checks TOGTools and FastGuildInvite
+  each carried, plus a way to translate only what changed, in one place every consumer can use.
+- **`tools/locale_checks.lua`**: one module, no addon specifics. It holds FastGuildInvite's
+  escape, layout and name rules (`hasRawEscape`, `hasControlByte`, `shortEscapesBeforeNonAscii`,
+  `isLayoutKey`, `collect`, `brandDropped`) and TOGTools' placeholder and source checks
+  (`placeholders`, `checkLocale`, `gluedPlaceholder`, `scanKeys`, `fileScopeReads`). It also
+  provides `keyOrder`, `loadLocaleFile` and `loadAny`, which reads the `ns.Locales`, global-table,
+  `RegisterLocale` and `NewLocale` layouts in a sandbox, and the sync functions `diff`,
+  `formatDiff`, `sync` and `quote`. Consumers load it with
+  `dofile("../LibLocaleOverride/tools/locale_checks.lua")`; that path and those names are a
+  contract. Ported from TOGTools' staged copy. `scanKeys` and `fileScopeReads` now take
+  `opts.names`. `scanKeys` takes `opts.markers` and `opts.fields` in place of TOGTools' built-in
+  `N_(...)` / `.label` rules, which are TOGTools' own conventions.
+- **`tools/locale_sync.lua <enUS.lua> <locale.lua>...`**: prints the rows a locale is missing
+  (ready to paste, in enUS's order), the keys enUS no longer has, and placeholder mismatches.
+  Exits 1 while anything is left to do. `quote` writes control bytes as three-digit escapes, so
+  a pasted row cannot produce the short-escape defect. Run against the real files: TOGTools koKR
+  320 missing, arSA 28 missing; FastGuildInvite deDE 974 missing and 2 stale, bnIN 976 missing and
+  16 stale.
+- **`docs/TRANSLATING.md`**: the brief for writing a locale file. Correction to what the request
+  said: the WoW client _does_ accept positional `%1$s` (Blizzard's classic-era `FriendsFrame.lua`
+  formats one at :1704). Plain Lua 5.1 does not (`invalid option '%$'`), and neither does
+  `checkLocale`, so the brief says to rephrase instead of reordering.
+- **`Tests/locale_checks_spec.lua`** pins every exported name, each detector with a case it must
+  flag and one it must pass, over fixtures in `Tests/fixtures/locale/` for each file layout.
+  100% line coverage on `tools/locale_checks.lua`. `locale_sync.lua` is a 20-line wrapper ending
+  in `os.exit` and is not covered. It was run by hand against the TOGTools and FastGuildInvite
+  files.
+- **`.pkgmeta`** ignores `tools`.
+
 ## [v0.3.7] (2026-11-28) -- a button anchored to protected layout no longer errors (MINOR 19)
 
 ### `widthIsAnchored` called `:find` on a secret anchor point
@@ -544,7 +612,7 @@ for use as a shared foundation across the addon suite. LibStub `MINOR` 1 -> 3.
   locale or on release.
 - **Two-column language picker** --
   `RegisterAceGUIDropdown(addon, { languagePicker = true })`: column 1 is each
-  language's name in the *active* locale, column 2 its native endonym, each in its
+  language's name in the _active_ locale, column 2 its native endonym, each in its
   own script, sorted A-Z, RTL-shaped at render. Backed by `lib.languageNames`
   (canonical names) + `lib:LanguagePickerValues` / `lib:AllLanguageCodes`.
 - **Refresh-deferral hooks** `lib:IsAnyPulloutOpen()` / `lib:OnPulloutClose(fn)` so

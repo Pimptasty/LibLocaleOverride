@@ -114,6 +114,81 @@ describe("lib:Shape -- BiDi ordering", function()
 	end)
 end)
 
+-- Inbox 0cab74f2 (TOGTools): Shape reversed WoW escapes and line breaks along with the text, so a
+-- colour around RTL text came back "|r ... |cff..": the colour started after the text and bled
+-- into whatever followed, a link's |h halves swapped, and a two-line label drew bottom-up.
+describe("lib:Shape -- WoW escapes and line breaks", function()
+	before_each(function() H.reset() end)
+
+	local HE1 = "\215\144\215\145"   -- alef bet
+	local HE2 = "\215\146\215\147"   -- gimel dalet
+	local RED = "|cffff0000"
+
+	it("keeps a colour around RTL text opening before it and closing after it", function()
+		assert.equal(RED .. revChars(HE1) .. "|r", lib:Shape(RED .. HE1 .. "|r"))
+	end)
+
+	-- Retail's named colour tokens (|cnIQ4: ... |r) are colours too; a malformed one ("|cn" with no
+	-- identifier and colon) is not an opener, so its |r is an unpaired closer.
+	it("keeps a retail named colour around RTL text, and leaves a malformed one unpaired", function()
+		assert.equal("|cnIQ4:" .. revChars(HE1) .. "|r", lib:Shape("|cnIQ4:" .. HE1 .. "|r"))
+		assert.equal("|r" .. revChars(HE1) .. "|cn", lib:Shape("|cn" .. HE1 .. "|r"))
+	end)
+
+	it("keeps a link's two |h halves around its bracketed RTL text", function()
+		assert.equal("|Hitem:1|h[" .. revChars(HE1) .. "]|h", lib:Shape("|Hitem:1|h[" .. HE1 .. "]|h"))
+	end)
+
+	it("keeps nested colour and link pairs in order", function()
+		local logical = "|cff00ff00|Hitem:1|h[" .. HE1 .. "]|h|r"
+		assert.equal("|cff00ff00|Hitem:1|h[" .. revChars(HE1) .. "]|h|r", lib:Shape(logical))
+	end)
+
+	-- The coloured word is the SECOND in reading order, so in visual order it is the LEFT one. The
+	-- separating space is a neutral that sits beside the escape, so which side of the colour it
+	-- lands on is not pinned -- a space has no colour. What is pinned: the colour wraps HE2, not HE1.
+	it("colours the right word when only part of an RTL line is coloured", function()
+		local shaped = lib:Shape(HE1 .. " " .. RED .. HE2 .. "|r")
+		local before, inside, after = shaped:match("^(.-)|cffff0000(.-)|r(.*)$")
+		assert.equal("", before)
+		assert.equal(revChars(HE2), (inside:gsub(" ", "")))
+		assert.equal(revChars(HE1), (after:gsub(" ", "")))
+	end)
+
+	it("keeps a coloured Latin word inside an RTL line whole and in reading order", function()
+		assert.equal(" " .. RED .. "abc|r" .. revChars(HE1), lib:Shape(HE1 .. " " .. RED .. "abc|r"))
+	end)
+
+	it("keeps a texture escape whole", function()
+		local icon = "|TInterface\\Icons\\INV_Misc_Bag_08:16|t"
+		assert.equal(revChars(HE1) .. icon .. " ", lib:Shape(icon .. " " .. HE1))
+	end)
+
+	it("shapes each line on its own, top to bottom, for \\n and for |n", function()
+		assert.equal(revChars(HE1) .. "\n" .. revChars(HE2), lib:Shape(HE1 .. "\n" .. HE2))
+		assert.equal(revChars(HE1) .. "|n" .. revChars(HE2), lib:Shape(HE1 .. "|n" .. HE2))
+		assert.equal("abc\n" .. revChars(HE1), lib:Shape("abc\n" .. HE1))
+	end)
+
+	it("does not read an escaped pipe followed by n as a line break", function()
+		assert.equal(revChars(HE2) .. "||n" .. revChars(HE1), lib:Shape(HE1 .. "||n" .. HE2))
+	end)
+
+	it("treats an unpaired closer, an unclosed |H or |T, and a trailing pipe as plain escapes", function()
+		assert.equal("|r" .. revChars(HE1), lib:Shape(HE1 .. "|r"))
+		assert.equal("|Hx" .. revChars(HE1), lib:Shape(HE1 .. "|Hx"))
+		assert.equal("|Tx" .. revChars(HE1), lib:Shape(HE1 .. "|Tx"))
+		assert.equal("|" .. revChars(HE1), lib:Shape(HE1 .. "|"))
+	end)
+
+	-- The masks are private-use characters U+E000 upward. A line that already holds one there cannot
+	-- be masked unambiguously, so it is shaped as before -- escapes and all. Pinned as the stated limit.
+	it("PROBE: a line already holding a private-use character is shaped without masking", function()
+		local pua = "\238\128\128"
+		assert.equal("|r" .. revChars(HE1) .. pua, lib:Shape(pua .. HE1 .. "|r"))
+	end)
+end)
+
 describe("lib:Shape -- Arabic contextual reshaping", function()
 	before_each(function() H.reset() end)
 

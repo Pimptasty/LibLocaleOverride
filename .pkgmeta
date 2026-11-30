@@ -12,6 +12,7 @@ manual-changelog:
 ignore:
   - docs
   - Tests
+  - tools
   - "*.ps1"
   - "*.bat"
   - "*.code-workspace"

@@ -16,7 +16,7 @@
 <li><strong>Per-addon language override, switchable live.</strong> No <code>/reload</code>, and no effect on any addon you didn't write — <code>GAME_LOCALE</code> is never touched.</li>
 <li><strong>Every registered locale table is kept</strong> and merged on demand (English baseline + chosen language on top), so a partial translation falls back key-by-key instead of failing over wholesale.</li>
 <li><strong>Bundled fonts for scripts WoW can't render</strong> — Thai, Hindi/Marathi, Bengali, Punjabi, Tamil, Telugu, Hebrew, Arabic, Japanese, Korean, Chinese (Simplified &amp; Traditional), Cyrillic and Latin. Applied per string by the script that string actually uses, so a picker listing many languages at once renders all of them — and the bundled faces carry Latin too, so English names, slash-commands and brands sitting inside translated text don't turn into boxes.</li>
-<li><strong>Right-to-left support</strong> — Hebrew and Arabic/Persian/Urdu, with contextual Arabic letter shaping and bidirectional reordering, both of which the WoW font engine does not do at all.</li>
+<li><strong>Right-to-left support</strong> — Hebrew and Arabic/Persian/Urdu, with contextual Arabic letter shaping and bidirectional reordering, both of which the WoW font engine does not do at all. Colour codes, item links and icons stay around the words they belong to, and multi-line text keeps its lines in order.</li>
 <li><strong>Locale-native numerals</strong>, markup-aware: digits inside colour codes, textures, atlases and hyperlinks are left alone.</li>
 <li><strong>Fonting that covers real widgets</strong> — fontstrings, whole frames recursively, buttons across every state, native Blizzard dropdown lists, and AceGUI tab strips.</li>
 <li><strong>A client-locale resolver</strong> for chat and print output, so text leaving your addon stays readable in a chat window that can't render the chosen script.</li>
@@ -50,13 +50,24 @@ myText:SetText(LLO:Shape(line))              -- Shape AFTER format(), never on t
 
 <p><strong>Two guarantees worth knowing.</strong> First, <em>fonting never resizes what it fonts</em>: <code>ApplyFontToFrame</code> and <code>ApplyFontToButton</code> change how text renders, never a widget's size, position, anchors, parent or layout. The single exception is that a labelled button whose width isn't derived from two opposing horizontal anchors may have its <em>width</em> raised to fit a longer translated label — and never below the width it was built at. Give a button no label, or anchor it on both horizontal edges, to opt out entirely.</p>
 
-<p>Second, <code>Shape</code> <em>costs nothing on text that isn't right-to-left</em>: a string with no Hebrew or Arabic character comes back byte-identical, so you can wrap every display string instead of branching on the active locale. It is the UI-label subset of bidirectional layout, not the full algorithm, and has one known limit: a Latin phrase that <em>contains</em> a bracket pair next to right-to-left text — <code>Foo (Bar) &lt;hebrew&gt;</code> — comes back with its pieces re-ordered. A lone bracketed word (<code>&lt;hebrew&gt; (Beta)</code>) is fine.</p>
+<p>Second, <code>Shape</code> <em>costs nothing on text that isn't right-to-left</em>: a string with no Hebrew or Arabic character comes back byte-identical, so you can wrap every display string instead of branching on the active locale. It shapes each line on its own and keeps colour codes, links and textures whole around their own text. It is the UI-label subset of bidirectional layout, not the full algorithm, and has three known limits: a Latin phrase that <em>contains</em> a bracket pair next to right-to-left text — <code>Foo (Bar) &lt;hebrew&gt;</code> — comes back with its pieces re-ordered (a lone bracketed word, <code>&lt;hebrew&gt; (Beta)</code>, is fine); an escape code in the middle of an Arabic word breaks the letter joining there; and text the game wraps by itself shows its lines in reverse order, so break long right-to-left text with your own line breaks.</p>
 
 <p><strong>Supported clients</strong>, from one TOC: Classic Era, Anniversary / Burning Crusade, Wrath, Cataclysm, Mists of Pandaria Classic, Retail (Midnight), and World of Warcraft: Forever. On Forever and Retail, text the game keeps hidden from addons (such as some tooltip lines) is left exactly as the game drew it. The compatibility list is checked by the library's own test suite against every installed addon that depends on it, so a dependant is never held back by this library showing as out of date.</p>
 
-<p><strong>Version stamps:</strong> LibStub <code>MINOR</code> 19; the AceGUI, RTL and language-name satellites carry their own stamps (<code>_aceguiMinor</code> 4, <code>_rtlMinor</code> 3, <code>_namesMinor</code> 1) and upgrade independently, so the newest copy of each file wins regardless of load order.</p>
+<p><strong>Version stamps:</strong> LibStub <code>MINOR</code> 19; the AceGUI, RTL and language-name satellites carry their own stamps (<code>_aceguiMinor</code> 4, <code>_rtlMinor</code> 4, <code>_namesMinor</code> 1) and upgrade independently, so the newest copy of each file wins regardless of load order.</p>
 
 <h2>Recent Updates</h2>
+
+<p><strong>v0.3.8 (2026-11-30)</strong> — coloured and multi-line Hebrew and Arabic text drawn the right way round</p>
+<p><strong>Fixed</strong></p>
+<ul>
+<li>In Hebrew, Arabic, Persian and Urdu, a coloured word or an item link came out with its colour starting after the text and spilling onto whatever followed it. Colours and links now wrap exactly the text they belong to.</li>
+<li>Text with more than one line in those languages was drawn with its lines in reverse order, bottom line first. Each line is now drawn in its proper place.</li>
+</ul>
+<p><strong>Changed</strong></p>
+<ul>
+<li>Addon authors get a translation guide and a tool that lists exactly which lines a translation still needs after the English changes. Players will not see a difference.</li>
+</ul>
 
 <p><strong>v0.3.7 (2026-11-28)</strong> — one more hidden-text error fixed on World of Warcraft: Forever and Retail</p>
 <p><strong>Changed</strong></p>
@@ -88,19 +99,7 @@ myText:SetText(LLO:Shape(line))              -- Shape AFTER format(), never on t
 <li>The documentation for right-to-left text shaping now states its one known limit plainly: a Latin phrase containing brackets, placed next to Hebrew or Arabic text, can come out with its parts re-ordered. A lone bracketed word such as "(Beta)" is fine. This was already how it behaved; the description previously over-promised.</li>
 </ul>
 
-<p><strong>v0.3.3 (2026-08-25)</strong> — an Urdu text-shaping fix, a retail colour-code fix, plus internal test coverage</p>
-<p><strong>Fixed</strong></p>
-<ul>
-<li><strong>Urdu and Arabic script:</strong> Arabic letters change shape depending on what sits next to them, and the game does none of that work — this library does it. One Urdu letter (the dotless <em>noon ghunna</em>) was being treated as though nothing could join onto it, which drew the <em>following</em> letter in its stand-alone shape instead of its joined one. Fixed, and the letter classifications are now checked against Unicode's own published data rather than inferred.</li>
-<li><strong>Retail only:</strong> coloured text using the game's newer named colour codes could come out broken when an addon displayed numbers in a language with its own numerals (Hindi, Bengali, Arabic and so on) — the colour code itself was being rewritten. Fixed. On Classic Era, Burning Crusade and Mists of Pandaria Classic nothing changes at all: those clients do not use that colour form.</li>
-</ul>
-<p><strong>Changed</strong></p>
-<ul>
-<li>Everything else is behind the scenes: the library now has an automated test suite covering every line of its code, run before any future change ships. Most of what this library does — Thai, Hindi, Bengali, Tamil, Telugu, Hebrew, Arabic, Korean, Japanese and Chinese rendering — can only be seen by actually switching language, so a change that broke one of them could previously reach you before anyone noticed.</li>
-<li>Housekeeping: the compatibility numbers for Wrath and Cataclysm Classic were refreshed. Those clients no longer exist, so this affects nobody — it is tidied only so the list stays in step with the rest of the addon family.</li>
-</ul>
-
-<p>Older release notes (v0.3.2 and earlier) are in the addon's full changelog.</p>
+<p>Older release notes (v0.3.3 and earlier) are in the addon's full changelog.</p>
 
 <h2>Community</h2>
 

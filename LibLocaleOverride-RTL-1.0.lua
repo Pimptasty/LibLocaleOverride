@@ -25,7 +25,7 @@ if not lib then return end
 
 -- Satellite version stamp (no NewLibrary guard of its own); newest copy wins regardless of
 -- load order. Bump on every change to THIS file.
-local RTL_MINOR = 3
+local RTL_MINOR = 4
 if (lib._rtlMinor or 0) >= RTL_MINOR then return end
 lib._rtlMinor = RTL_MINOR
 
@@ -292,26 +292,163 @@ local function reshapeArabic(s)
 	return table.concat(out)
 end
 
+-- ----------------------------------------------------------------------------
+-- WoW escape sequences and line breaks
+--
+-- visualOrder reverses the whole string, so without this a colour code around RTL text
+-- ("|cffff0000" .. <hebrew> .. "|r") comes back closer-first -- the colour starts AFTER the
+-- text and bleeds into whatever follows -- and a link's two |h halves swap. It also
+-- reverses across a line break, so a two-line label draws bottom-up. (Reported by TOGTools,
+-- inbox 0cab74f2; its Locale/Shape.lua was the reference.) So lib:Shape shapes each line on
+-- its own, and within a line swaps every escape for ONE private-use character (U+E000+k,
+-- never RTL, so visualOrder treats it as a single neutral), shapes, puts the escapes back,
+-- and turns round any opener/closer pair whose closer now comes first.
+-- ----------------------------------------------------------------------------
+local PUA_BASE = 0xE000
+
+local function puaChar(k)
+	local cp = PUA_BASE + k
+	return string.char(0xE0 + math.floor(cp / 4096), 0x80 + math.floor(cp / 64) % 64, 0x80 + cp % 64)
+end
+
+-- The escape starting at position i (text:sub(i, i) == "|"): its end position, its kind
+-- ("open" / "close" pair up within a group; "atom" stands alone) and its group.
+local function escapeAt(text, i)
+	local c = text:sub(i + 1, i + 1)
+	if c == "c" and text:sub(i + 2, i + 9):match("^%x%x%x%x%x%x%x%x$") then
+		return i + 9, "open", "color"
+	elseif c == "c" and text:sub(i + 2, i + 2) == "n" and text:find("^%w+:", i + 3) then
+		-- Retail's named colour token |cn<NAME>: (e.g. |cnIQ4:), closed by |r like |cAARRGGBB.
+		-- Same well-formed rule as LocalizeDigits in the core: an identifier straight after "|cn".
+		local _, e = text:find("^%w+:", i + 3)
+		return e, "open", "color"
+	elseif c == "r" then
+		return i + 1, "close", "color"
+	elseif c == "H" then
+		local e = text:find("|h", i + 2, true)
+		if e then return e + 1, "open", "link" end
+	elseif c == "h" then
+		return i + 1, "close", "link"
+	elseif c == "T" or c == "A" or c == "K" then
+		-- |T...|t texture, |A...|a atlas, |K...|k protected Battle.net name.
+		local e = text:find("|" .. c:lower(), i + 2, true)
+		if e then return e + 1, "atom" end
+	end
+	if c ~= "" then return i + 1, "atom" end   -- "||" and any other two-character escape
+	return i, "atom"                           -- a lone trailing "|"
+end
+
+-- One line (no "\n", no "|n") from logical to visual order, escapes kept whole and in order.
+local function shapeLine(line)
+	if not hasRTL(line) then return line end
+	-- A line that already holds a private-use character in the range the masks use cannot be
+	-- masked unambiguously (lead byte 0xEE = U+E000-EFFF); shape it as it is.
+	if not line:find("|", 1, true) or line:find("\238", 1, true) then
+		return visualOrder(reshapeArabic(line))
+	end
+	local tokens, pairsOf, stacks = {}, {}, { color = {}, link = {} }
+	local parts, i, n = {}, 1, #line
+	while i <= n do
+		local s = line:find("|", i, true)
+		if not s then parts[#parts + 1] = line:sub(i); break end
+		if s > i then parts[#parts + 1] = line:sub(i, s - 1) end
+		local e, kind, group = escapeAt(line, s)
+		local k = #tokens + 1
+		tokens[k] = line:sub(s, e)
+		if kind == "open" then
+			local st = stacks[group]
+			st[#st + 1] = k
+		elseif kind == "close" then
+			local st = stacks[group]
+			local o = st[#st]
+			if o then st[#st] = nil; pairsOf[#pairsOf + 1] = { o, k } end
+		end
+		parts[#parts + 1] = puaChar(k)
+		i = e + 1
+	end
+	local c = toChars(visualOrder(reshapeArabic(table.concat(parts))))
+	local pos, at = {}, {}   -- token k -> its position; position -> the token k there
+	for j = 1, #c do
+		local k = #c[j] == 3 and codepoint(c[j]) - PUA_BASE
+		if k and tokens[k] then
+			pos[k], at[j] = j, k
+		end
+	end
+	for _, p in ipairs(pairsOf) do
+		local po, pc = pos[p[1]], pos[p[2]]
+		if pc < po then
+			at[po], at[pc] = p[2], p[1]
+			pos[p[1]], pos[p[2]] = pc, po
+		end
+	end
+	-- Escapes standing next to each other ("|cff..|H..|h", "|h|r") form one neutral run, which
+	-- visualOrder puts back in logical order on one side of the RTL text and the pair swap then
+	-- inverts: a link inside a colour came back "|H..|h|cff..[..]|r|h". Within each group of
+	-- adjacent escapes, logical order is the right order, so restore it.
+	local j = 1
+	while j <= #c do
+		if at[j] then
+			local e, ks = j, {}
+			while at[e] do ks[#ks + 1] = at[e]; e = e + 1 end
+			table.sort(ks)
+			for q = 1, #ks do at[j + q - 1] = ks[q] end
+			j = e
+		else
+			j = j + 1
+		end
+	end
+	for q in pairs(at) do c[q] = tokens[at[q]] end
+	return table.concat(c)
+end
+
+-- Splits `line` at each "|n" (WoW's line-break escape; "||" is an escaped pipe and is
+-- skipped), shapes the pieces and joins them back with "|n".
+local function shapeEscapedLines(line)
+	local pieces, start, i = {}, 1, 1
+	while true do
+		local s = line:find("|", i, true)
+		if not s then break end
+		local nx = line:sub(s + 1, s + 1)
+		if nx == "n" then
+			pieces[#pieces + 1] = shapeLine(line:sub(start, s - 1))
+			start = s + 2
+		end
+		i = s + 2
+	end
+	pieces[#pieces + 1] = shapeLine(line:sub(start))
+	return table.concat(pieces, "|n")
+end
+
 --- Convert logical-order text to the visual order WoW's LTR renderer needs. Arabic
 --- is reshaped to contextual presentation forms first, then RTL text (Hebrew/Arabic)
 --- is BiDi-reordered; text with no RTL characters is returned unchanged, so wrapping a
 --- string that MIGHT be RTL costs nothing -- including format() results, which is where
 --- it MUST be applied (after %d/%s are filled, never on the raw template).
 ---
---- KNOWN LIMIT, not a guarantee of safety for any string: this is the UI-label subset
+--- Each line ("\n" or "|n") is shaped on its own, so lines stay top-to-bottom. WoW escapes
+--- (|c..|r colour, |H..|h link, |T..|t texture, |A..|a atlas, |K..|k, ||) are kept whole,
+--- and a colour or link that wraps RTL text still opens before it and closes after it.
+---
+--- KNOWN LIMITS, not a guarantee of safety for any string: this is the UI-label subset
 --- of BiDi, not the embedding-level algorithm (see the header). Paired brackets are
 --- ALWAYS treated as RTL-context (see MIRROR and visualOrder), so they split any Latin
 --- run they sit inside: "Foo (Bar) <hebrew>" comes back with "(Bar)" and "Foo" swapped,
 --- where real BiDi keeps a Latin phrase whole. A lone parenthetical -- "<hebrew> (Beta)"
---- -- is fine (measured in Tests/rtl_spec.lua, both cases). Every label this library
---- ships avoids the failing shape; a consumer wrapping arbitrary strings is not bound
---- by that and should know.
+--- -- is fine (measured in Tests/rtl_spec.lua, both cases). An escape in the MIDDLE of an
+--- Arabic word breaks the letter joining there (the letters either side take their
+--- end forms). Text WoW itself wraps is wrapped AFTER shaping, so a wrapped RTL paragraph
+--- shows its lines in reverse order (each line reads correctly) -- only explicit line
+--- breaks are handled. Every label this library ships avoids these shapes; a consumer
+--- wrapping arbitrary strings is not bound by that and should know.
 function lib:Shape(text)
 	-- A SECRET string (WoW Forever / retail 12.x) cannot be compared or scanned from tainted code;
 	-- hand it back unshaped. issecretvalue is absent on Classic, where this is a no-op.
 	if _G.issecretvalue and _G.issecretvalue(text) then return text end
 	if not text or text == "" or not hasRTL(text) then return text end
-	return visualOrder(reshapeArabic(text))
+	if not text:find("\n", 1, true) then return shapeEscapedLines(text) end
+	local lines = {}
+	for line in (text .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = shapeEscapedLines(line) end
+	return table.concat(lines, "\n")
 end
 
 --- True if the addon's ACTIVE override locale is right-to-left -- for choosing text

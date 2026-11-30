@@ -19,7 +19,7 @@ scripts WoW can't render.
 - **Release tags** -- annotated, exact format `LibLocaleOverride-vX.Y.Z`; push the tag to trigger the BigWigs packager.
 - **Comments** explain the non-obvious "why"; update stale comments in blocks you edit. **Fix lint/compile errors automatically.**
 - **Minimal, direct tool use** -- edit with the file tools; reserve the shell for git / build / syntax-check.
-- **`.pkgmeta` carries NO comments** (they can break the packager). Its reasons live here: one hand-written multi-flavor TOC, so `enable-toc-creation: no`; no `required-dependencies` because this IS a base library; ignore entries are bare folder names (`docs`, `Tests` -- the harness submodule goes with `Tests`), never dot-entries (the packager prunes those itself); and **`*.txt` is deliberately NOT ignored** -- each bundled font ships its `OFL.txt`, which the SIL Open Font License requires alongside the font.
+- **`.pkgmeta` carries NO comments** (they can break the packager). Its reasons live here: one hand-written multi-flavor TOC, so `enable-toc-creation: no`; no `required-dependencies` because this IS a base library; ignore entries are bare folder names (`docs`, `Tests` -- the harness submodule goes with `Tests`, `tools` -- the consumers' translation tooling), never dot-entries (the packager prunes those itself); and **`*.txt` is deliberately NOT ignored** -- each bundled font ships its `OFL.txt`, which the SIL Open Font License requires alongside the font.
 
 ## The inbox is the channel -- there are no boards
 
@@ -53,8 +53,13 @@ with `action:"reply"`, close your side with `action:"state"`.
 ```sh
 lua Tests/wowapi/run.lua                                  # whole suite, from the addon root
 lua Tests/wowapi/coverage.lua LibLocaleOverride-1.0.lua LibLocaleOverride-LanguageNames.lua \
-    LibLocaleOverride-AceGUI-1.0.lua LibLocaleOverride-RTL-1.0.lua
+    LibLocaleOverride-AceGUI-1.0.lua LibLocaleOverride-RTL-1.0.lua tools/locale_checks.lua
 ```
+
+- **`tools/locale_checks.lua` is a CONTRACT with consumers** (inbox `a94a3de8`): TOGTools and
+  FastGuildInvite load it from `../LibLocaleOverride/tools/locale_checks.lua` by function name.
+  Never rename, move or change the return shape of an exported function without telling them on
+  the inbox. `tools/locale_sync.lua` and `docs/TRANSLATING.md` sit on top of it.
 
 - **Do NOT install or run `busted`.** `.busted` is a shim kept only so an accidental `busted` cannot
   collect the harness's own specs. The runner above needs nothing but Lua 5.1.
